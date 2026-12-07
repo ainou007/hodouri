@@ -22,6 +22,7 @@
   ],
   "exclude": [
     "src/database/__tests__",
+    "src/lib/__tests__",
     ".test-dist"
   ]
 }

@@ -29,6 +29,8 @@ export interface SchoolProfile {
   email: string | null;
   director_name: string | null;
   academic_calendar_note: string | null;
+  logo_uri: string | null;
+  additional_info: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -41,6 +43,8 @@ export interface UpsertSchoolProfileInput {
   email?: string | null;
   director_name?: string | null;
   academic_calendar_note?: string | null;
+  logo_uri?: string | null;
+  additional_info?: string | null;
 }
 
 export type AcademicYearStatus = 'planned' | 'active' | 'archived';

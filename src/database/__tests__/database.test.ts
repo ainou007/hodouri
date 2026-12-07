@@ -8,6 +8,7 @@ import { createAttendanceRepository } from '../repositories/attendance.repositor
 import { createClassRepository } from '../repositories/class.repository';
 import { createMessageLogRepository } from '../repositories/communication-and-system.repository';
 import { createEnrollmentRepository } from '../repositories/enrollment.repository';
+import { createSchoolProfileRepository } from '../repositories/school-profile.repository';
 import { createStudentParentRepository } from '../repositories/student-parent.repository';
 import { seedDefaultData } from '../seed/default-data';
 import type { DatabaseAdapter } from '../types';
@@ -79,10 +80,13 @@ describe('SQLite database foundation', () => {
     const db = await setupTestDb();
     openDbs.push(db);
 
-    const versionsV1 = await db.getAllAsync<{ version: number; name: string }>(
+    const versionsInitial = await db.getAllAsync<{ version: number; name: string }>(
       'SELECT version, name FROM schema_versions ORDER BY version ASC;'
     );
-    assert.deepEqual(versionsV1, [{ version: 1, name: '001_initial_schema' }]);
+    assert.deepEqual(versionsInitial, [
+      { version: 1, name: '001_initial_schema' },
+      { version: 2, name: '002_school_profile_logo_and_info' },
+    ]);
 
     const years = createAcademicYearRepository(db);
     await years.create({
@@ -92,20 +96,63 @@ describe('SQLite database foundation', () => {
       is_current: true,
     });
 
-    const v2Migration: Migration = {
-      version: 2,
-      name: '002_add_test_note_column',
+    const v3Migration: Migration = {
+      version: 3,
+      name: '003_add_test_note_column',
       async up(txDb) {
         await txDb.execAsync('ALTER TABLE levels ADD COLUMN description TEXT;');
       },
     };
 
-    const versionsV2 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v2Migration]);
-    assert.equal(versionsV2.length, 2);
-    assert.equal(versionsV2[1]?.version, 2);
+    const versionsV3 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v3Migration]);
+    assert.equal(versionsV3.length, 3);
+    assert.equal(versionsV3[2]?.version, 3);
 
     const preservedYear = await years.getCurrent();
     assert.equal(preservedYear?.name, '2026-2027');
+  });
+
+  it('upserts and reads school_profile including logo_uri, additional_info, and audit log', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const repo = createSchoolProfileRepository(db);
+    assert.equal(await repo.get(), null);
+
+    await assert.rejects(
+      () => repo.upsert({ name: '   ' }),
+      /nom de l’établissement est obligatoire/
+    );
+
+    const saved = await repo.upsert({
+      name: 'Lycée Ibn Sina',
+      code: 'ETB-01',
+      director_name: 'M. El Fassi',
+      address: '12 Avenue Mohammed V',
+      phone: '+212 5 22 00 00 00',
+      email: 'contact@ibnsina.ma',
+      logo_uri: 'file:///local/logo.png',
+      additional_info: 'Horaires : 08h30 - 17h00',
+    });
+
+    assert.equal(saved.id, 1);
+    assert.equal(saved.name, 'Lycée Ibn Sina');
+    assert.equal(saved.logo_uri, 'file:///local/logo.png');
+    assert.equal(saved.additional_info, 'Horaires : 08h30 - 17h00');
+
+    const updated = await repo.upsert({
+      name: 'Lycée Ibn Sina — Annexe',
+      logo_uri: null,
+      additional_info: null,
+    });
+    assert.equal(updated.id, 1);
+    assert.equal(updated.name, 'Lycée Ibn Sina — Annexe');
+    assert.equal(updated.logo_uri, null);
+
+    const audits = await db.getAllAsync<{ action: string; entity_type: string }>(
+      "SELECT action, entity_type FROM audit_logs WHERE entity_type = 'school_profile';"
+    );
+    assert.equal(audits.length, 2);
   });
 
   it('enforces foreign keys including composite class-year enrollment integrity', async () => {

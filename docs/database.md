@@ -10,7 +10,7 @@
 | Table | Purpose & Key Constraints |
 |---|---|
 | `schema_versions` | Tracks applied migrations (`version` PK, `name`, `applied_at`). |
-| `school_profile` | Single-row (`id = 1` CHECK) local school metadata. |
+| `school_profile` | Single-row (`id = 1` CHECK) local school metadata (`name`, `code`, `director_name`, `address`, `phone`, `email`, `logo_uri`, `additional_info`). |
 | `academic_years` | Academic years (`start_date < end_date`, `status` in `planned`/`active`/`archived`). Partial unique index `idx_academic_years_single_current` enforces at most one `is_current = 1`. |
 | `levels` | Educational stages/levels (`name` UNIQUE, optional `code` UNIQUE). |
 | `classes` | Year-scoped classes (`academic_year_id` FK `ON DELETE RESTRICT`, optional `level_id` FK `ON DELETE SET NULL`, `UNIQUE(academic_year_id, name)`, `UNIQUE(id, academic_year_id)`). |

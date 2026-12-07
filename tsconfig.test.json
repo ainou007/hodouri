@@ -19,6 +19,8 @@
     "src/database/seed/**/*.ts",
     "src/database/types/**/*.ts",
     "src/database/utils/**/*.ts",
-    "src/database/__tests__/**/*.ts"
+    "src/database/__tests__/**/*.ts",
+    "src/lib/validation/**/*.ts",
+    "src/lib/__tests__/**/*.ts"
   ]
 }

@@ -6,6 +6,7 @@ export {
   initializeDatabase,
 } from './client';
 export { migration001InitialSchema } from './migrations/001_initial_schema';
+export { migration002SchoolProfileLogoAndInfo } from './migrations/002_school_profile_logo_and_info';
 export { DEFAULT_MIGRATIONS, runMigrations } from './migrations/runner';
 export type { Migration } from './migrations/types';
 export { createAcademicYearRepository } from './repositories/academic-year.repository';

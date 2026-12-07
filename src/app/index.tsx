@@ -1,4 +1,5 @@
-import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   Calendar,
   CheckSquare,
@@ -57,9 +58,17 @@ export default function HomeScreen() {
   const { colorScheme } = useColorScheme();
   const iconColor = colorScheme === 'dark' ? '#fafafa' : '#171717';
   const workspace = useWorkspaceDatabase();
+  const { refresh } = workspace;
+
+  useFocusEffect(
+    React.useCallback(() => {
+      void refresh();
+    }, [refresh])
+  );
 
   const schoolName = workspace.schoolProfile?.name ?? 'Établissement non configuré';
   const yearLabel = workspace.currentYear?.name ?? 'Aucune année courante';
+  const logoUri = workspace.schoolProfile?.logo_uri ?? null;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -82,10 +91,23 @@ export default function HomeScreen() {
                 <Text>Hors ligne · SQLite</Text>
               </Badge>
             </View>
-            <CardTitle>{schoolName}</CardTitle>
-            <CardDescription>
-              Année scolaire courante : {yearLabel}
-            </CardDescription>
+            <View className="flex-row items-center gap-3">
+              {logoUri ? (
+                <View className="h-12 w-12 overflow-hidden rounded-lg border border-border bg-muted">
+                  <Image
+                    source={{ uri: logoUri }}
+                    style={{ width: 48, height: 48 }}
+                    contentFit="cover"
+                  />
+                </View>
+              ) : null}
+              <View className="flex-1 gap-1">
+                <CardTitle>{schoolName}</CardTitle>
+                <CardDescription>
+                  Année scolaire courante : {yearLabel}
+                </CardDescription>
+              </View>
+            </View>
           </CardHeader>
 
           <CardContent className="gap-3">
@@ -110,17 +132,29 @@ export default function HomeScreen() {
             ) : null}
 
             {workspace.status === 'ready' ? (
-              <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <View className="flex-row items-center gap-2">
                   <Database size={16} color={iconColor} />
                   <Text variant="small">Base locale prête</Text>
                 </View>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => router.push('/settings')}>
-                  <Text>Rôles & Support</Text>
-                </Button>
+                <View className="flex-row items-center gap-2">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onPress={() => router.push('/school-profile')}>
+                    <Text>
+                      {workspace.schoolProfile
+                        ? 'Modifier l’établissement'
+                        : 'Configurer l’établissement'}
+                    </Text>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => router.push('/settings')}>
+                    <Text>Rôles & Support</Text>
+                  </Button>
+                </View>
               </View>
             ) : null}
           </CardContent>
