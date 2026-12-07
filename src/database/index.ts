@@ -1,0 +1,24 @@
+export {
+  closeDatabase,
+  createExpoSQLiteAdapter,
+  DEFAULT_DATABASE_NAME,
+  getDatabase,
+  initializeDatabase,
+} from './client';
+export { migration001InitialSchema } from './migrations/001_initial_schema';
+export { DEFAULT_MIGRATIONS, runMigrations } from './migrations/runner';
+export type { Migration } from './migrations/types';
+export { createAcademicYearRepository } from './repositories/academic-year.repository';
+export { createAttendanceRepository } from './repositories/attendance.repository';
+export { createClassRepository } from './repositories/class.repository';
+export {
+  createMessageLogRepository,
+  createSystemRepository,
+} from './repositories/communication-and-system.repository';
+export { createEnrollmentRepository } from './repositories/enrollment.repository';
+export { createSchoolProfileRepository } from './repositories/school-profile.repository';
+export { createStudentParentRepository } from './repositories/student-parent.repository';
+export { V1_SCHEMA_SQL } from './schema/v1';
+export { seedDefaultData } from './seed/default-data';
+export type * from './types';
+export { normalizePhoneNumber, nowIsoString } from './utils/phone';
