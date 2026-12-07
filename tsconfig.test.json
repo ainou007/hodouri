@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": false,
+    "outDir": ".test-dist",
+    "rootDir": "src",
+    "types": ["node"]
+  },
+  "include": [
+    "src/database/migrations/**/*.ts",
+    "src/database/repositories/**/*.ts",
+    "src/database/schema/**/*.ts",
+    "src/database/seed/**/*.ts",
+    "src/database/types/**/*.ts",
+    "src/database/utils/**/*.ts",
+    "src/database/__tests__/**/*.ts"
+  ]
+}

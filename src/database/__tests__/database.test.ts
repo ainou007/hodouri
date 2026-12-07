@@ -1,0 +1,419 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+
+import { DEFAULT_MIGRATIONS, runMigrations } from '../migrations/runner';
+import type { Migration } from '../migrations/types';
+import { createAcademicYearRepository } from '../repositories/academic-year.repository';
+import { createAttendanceRepository } from '../repositories/attendance.repository';
+import { createClassRepository } from '../repositories/class.repository';
+import { createMessageLogRepository } from '../repositories/communication-and-system.repository';
+import { createEnrollmentRepository } from '../repositories/enrollment.repository';
+import { createStudentParentRepository } from '../repositories/student-parent.repository';
+import { seedDefaultData } from '../seed/default-data';
+import type { DatabaseAdapter } from '../types';
+import { createNodeSQLiteAdapter } from './node-sqlite-adapter';
+
+const EXPECTED_TABLES = [
+  'academic_years',
+  'app_activation',
+  'app_settings',
+  'attendance_records',
+  'attendance_sessions',
+  'attendance_statuses',
+  'audit_logs',
+  'classes',
+  'enrollments',
+  'justifications',
+  'levels',
+  'message_logs',
+  'parents',
+  'schema_versions',
+  'school_profile',
+  'student_parents',
+  'students',
+];
+
+async function setupTestDb(): Promise<DatabaseAdapter> {
+  const db = createNodeSQLiteAdapter();
+  await db.execAsync('PRAGMA foreign_keys = ON;');
+  await runMigrations(db);
+  await seedDefaultData(db);
+  return db;
+}
+
+describe('SQLite database foundation', () => {
+  const openDbs: DatabaseAdapter[] = [];
+
+  afterEach(async () => {
+    while (openDbs.length > 0) {
+      const db = openDbs.pop();
+      if (db) {
+        await db.closeAsync();
+      }
+    }
+  });
+
+  it('initializes all expected tables without schools or school_id', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const tables = await db.getAllAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC;"
+    );
+    assert.deepEqual(
+      tables.map((t) => t.name),
+      EXPECTED_TABLES
+    );
+
+    for (const table of EXPECTED_TABLES) {
+      const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table});`);
+      assert.equal(
+        columns.some((c) => c.name === 'school_id'),
+        false,
+        `Table ${table} must not contain school_id`
+      );
+    }
+  });
+
+  it('tracks schema_versions and runs incremental migrations while preserving data', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const versionsV1 = await db.getAllAsync<{ version: number; name: string }>(
+      'SELECT version, name FROM schema_versions ORDER BY version ASC;'
+    );
+    assert.deepEqual(versionsV1, [{ version: 1, name: '001_initial_schema' }]);
+
+    const years = createAcademicYearRepository(db);
+    await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+      is_current: true,
+    });
+
+    const v2Migration: Migration = {
+      version: 2,
+      name: '002_add_test_note_column',
+      async up(txDb) {
+        await txDb.execAsync('ALTER TABLE levels ADD COLUMN description TEXT;');
+      },
+    };
+
+    const versionsV2 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v2Migration]);
+    assert.equal(versionsV2.length, 2);
+    assert.equal(versionsV2[1]?.version, 2);
+
+    const preservedYear = await years.getCurrent();
+    assert.equal(preservedYear?.name, '2026-2027');
+  });
+
+  it('enforces foreign keys including composite class-year enrollment integrity', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const students = createStudentParentRepository(db);
+    const enrollments = createEnrollmentRepository(db);
+
+    const y1 = await years.create({
+      name: '2025-2026',
+      start_date: '2025-09-01',
+      end_date: '2026-06-30',
+    });
+    const y2 = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+      is_current: true,
+    });
+    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1A' });
+    const s1 = await students.createStudent({ first_name: 'Amina', last_name: 'Bennani' });
+
+    await assert.rejects(
+      () =>
+        enrollments.create({
+          student_id: s1.id,
+          class_id: c1.id,
+          academic_year_id: y2.id,
+          enrolled_at: '2026-09-02',
+        }),
+      /FOREIGN KEY constraint failed/
+    );
+  });
+
+  it('enforces unique normalized parent phone numbers', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const repo = createStudentParentRepository(db);
+    const p1 = await repo.createParent({
+      full_name: 'Karim Tazi',
+      phone: '+212 6 12-34-56-78',
+    });
+    assert.equal(p1.phone_normalized, '+212612345678');
+
+    await assert.rejects(
+      () =>
+        repo.createParent({
+          full_name: 'Karim Duplicate',
+          phone: '00212 (612) 345 678',
+        }),
+      /UNIQUE constraint failed/
+    );
+  });
+
+  it('enforces at most one current academic year at a time', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const y1 = await years.create({
+      name: '2025-2026',
+      start_date: '2025-09-01',
+      end_date: '2026-06-30',
+      is_current: true,
+    });
+    const y2 = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+    });
+
+    await assert.rejects(
+      () =>
+        db.runAsync(
+          'UPDATE academic_years SET is_current = 1 WHERE id = ?;',
+          [y2.id]
+        ),
+      /UNIQUE constraint failed/
+    );
+
+    const switched = await years.setCurrent(y2.id);
+    assert.equal(switched.id, y2.id);
+    assert.equal(switched.is_current, 1);
+
+    const all = await years.listAll();
+    const y1After = all.find((y) => y.id === y1.id);
+    assert.equal(y1After?.is_current, 0);
+  });
+
+  it('prevents duplicate student-parent links and enforces at most one primary contact', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const repo = createStudentParentRepository(db);
+    const student = await repo.createStudent({ first_name: 'Youssef', last_name: 'Alaoui' });
+    const father = await repo.createParent({ full_name: 'Hassan Alaoui', phone: '+212600000001' });
+    const mother = await repo.createParent({ full_name: 'Salma Alaoui', phone: '+212600000002' });
+
+    await repo.linkStudentParent({
+      student_id: student.id,
+      parent_id: father.id,
+      relationship: 'father',
+      is_primary_contact: true,
+    });
+
+    await assert.rejects(
+      () =>
+        repo.linkStudentParent({
+          student_id: student.id,
+          parent_id: father.id,
+          relationship: 'father',
+        }),
+      /UNIQUE constraint failed/
+    );
+
+    await assert.rejects(
+      () =>
+        db.runAsync(
+          `INSERT INTO student_parents (student_id, parent_id, relationship, is_primary_contact, receives_notifications, created_at, updated_at)
+           VALUES (?, ?, 'mother', 1, 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');`,
+          [student.id, mother.id]
+        ),
+      /UNIQUE constraint failed/
+    );
+
+    await repo.linkStudentParent({
+      student_id: student.id,
+      parent_id: mother.id,
+      relationship: 'mother',
+      is_primary_contact: true,
+    });
+
+    const parents = await repo.listParentsForStudent(student.id);
+    const primaryCount = parents.filter((p) => p.is_primary_contact === 1).length;
+    assert.equal(primaryCount, 1);
+    assert.equal(parents[0]?.id, mother.id);
+  });
+
+  it('preserves historical enrollments across academic years', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const students = createStudentParentRepository(db);
+    const enrollments = createEnrollmentRepository(db);
+
+    const y1 = await years.create({
+      name: '2025-2026',
+      start_date: '2025-09-01',
+      end_date: '2026-06-30',
+      status: 'archived',
+    });
+    const y2 = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+      is_current: true,
+    });
+    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1' });
+    const c2 = await classes.createClass({ academic_year_id: y2.id, name: 'Grade 2' });
+    const s1 = await students.createStudent({ first_name: 'Nora', last_name: 'Idrissi' });
+
+    await enrollments.create({
+      student_id: s1.id,
+      class_id: c1.id,
+      academic_year_id: y1.id,
+      enrolled_at: '2025-09-01',
+      status: 'completed',
+    });
+    await enrollments.create({
+      student_id: s1.id,
+      class_id: c2.id,
+      academic_year_id: y2.id,
+      enrolled_at: '2026-09-01',
+      status: 'active',
+    });
+
+    const history = await enrollments.listByStudent(s1.id);
+    assert.equal(history.length, 2);
+  });
+
+  it('supports multiple attendance modes and prevents duplicate attendance records', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const students = createStudentParentRepository(db);
+    const enrollments = createEnrollmentRepository(db);
+    const attendance = createAttendanceRepository(db);
+
+    const year = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+      is_current: true,
+    });
+    const cls = await classes.createClass({ academic_year_id: year.id, name: 'Grade 3A' });
+    const student = await students.createStudent({ first_name: 'Omar', last_name: 'Fassi' });
+    const enrollment = await enrollments.create({
+      student_id: student.id,
+      class_id: cls.id,
+      academic_year_id: year.id,
+      enrolled_at: '2026-09-01',
+    });
+
+    const morning = await attendance.createSession({
+      class_id: cls.id,
+      session_date: '2026-10-15',
+      mode: 'half_day',
+      period_key: 'morning',
+      label: 'Morning',
+    });
+    const afternoon = await attendance.createSession({
+      class_id: cls.id,
+      session_date: '2026-10-15',
+      mode: 'half_day',
+      period_key: 'afternoon',
+      label: 'Afternoon',
+    });
+    const entryExit = await attendance.createSession({
+      class_id: cls.id,
+      session_date: '2026-10-15',
+      mode: 'entry_exit',
+      period_key: 'gate',
+    });
+
+    const sessions = await attendance.listSessionsByClassAndDate(cls.id, '2026-10-15');
+    assert.equal(sessions.length, 3);
+    assert.ok(morning.id !== afternoon.id && afternoon.id !== entryExit.id);
+
+    const statuses = await attendance.listStatuses();
+    const present = statuses.find((s) => s.code === 'present');
+    assert.ok(present);
+    if (!present) {
+      throw new Error('Expected seeded present status');
+    }
+
+    await attendance.createRecord({
+      attendance_session_id: morning.id,
+      enrollment_id: enrollment.id,
+      status_id: present.id,
+      arrival_time: '08:05',
+    });
+
+    await assert.rejects(
+      () =>
+        attendance.createRecord({
+          attendance_session_id: morning.id,
+          enrollment_id: enrollment.id,
+          status_id: present.id,
+        }),
+      /UNIQUE constraint failed/
+    );
+  });
+
+  it('seeds default statuses idempotently without overwriting customizations', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const attendance = createAttendanceRepository(db);
+    await db.runAsync(
+      "UPDATE attendance_statuses SET label = 'On Time' WHERE code = 'present';"
+    );
+
+    await seedDefaultData(db);
+    const statuses = await attendance.listStatuses();
+    assert.equal(statuses.length, 4);
+    assert.equal(statuses.find((s) => s.code === 'present')?.label, 'On Time');
+  });
+
+  it('uses parameterized queries and rejects invalid message_logs statuses', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const students = createStudentParentRepository(db);
+    const messages = createMessageLogRepository(db);
+
+    const injectedName = "Ali'); DROP TABLE students; --";
+    const student = await students.createStudent({
+      first_name: injectedName,
+      last_name: 'Safe',
+    });
+    const fetched = await students.getStudentById(student.id);
+    assert.equal(fetched?.first_name, injectedName);
+
+    const prepared = await messages.createPrepared({
+      student_id: student.id,
+      phone_normalized: '+212600000099',
+      message_body: 'Absence notice',
+    });
+    assert.equal(prepared.status, 'prepared');
+
+    const opened = await messages.markOpened(prepared.id);
+    assert.equal(opened.status, 'opened');
+    assert.ok(opened.opened_at);
+
+    await assert.rejects(
+      () =>
+        db.runAsync(
+          "INSERT INTO message_logs (phone_normalized, message_body, status, prepared_at) VALUES ('+212600000099', 'test', 'delivered', '2026-01-01T00:00:00.000Z');"
+        ),
+      /CHECK constraint failed/
+    );
+  });
+});
