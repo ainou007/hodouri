@@ -32,13 +32,13 @@ export const OPERATOR_MODULES: readonly OperatorModuleItem[] = [
     id: 'students',
     title: 'Élèves',
     description: 'Fiches élèves, inscriptions par année scolaire et transferts de classe.',
-    statusLabel: 'À venir',
+    statusLabel: 'Disponible',
   },
   {
     id: 'parents',
     title: 'Parents',
     description: 'Contacts uniques par téléphone, liens multiples et contact principal.',
-    statusLabel: 'À venir',
+    statusLabel: 'Disponible',
   },
   {
     id: 'classes',

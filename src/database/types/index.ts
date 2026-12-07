@@ -150,6 +150,7 @@ export interface Student {
   last_name: string;
   date_of_birth: string | null;
   gender: StudentGender | null;
+  photo_uri: string | null;
   notes: string | null;
   is_active: number;
   created_at: string;
@@ -162,26 +163,87 @@ export interface CreateStudentInput {
   last_name: string;
   date_of_birth?: string | null;
   gender?: StudentGender | null;
+  photo_uri?: string | null;
   notes?: string | null;
   is_active?: boolean;
+}
+
+export interface UpdateStudentInput {
+  student_code?: string | null;
+  first_name: string;
+  last_name: string;
+  date_of_birth?: string | null;
+  gender?: StudentGender | null;
+  photo_uri?: string | null;
+  notes?: string | null;
+  is_active?: boolean;
+}
+
+export interface StudentListFilter {
+  search?: string;
+  academicYearId?: number | null;
+  levelId?: number | null;
+  classId?: number | null;
+  includeArchived?: boolean;
+}
+
+export interface StudentListItem extends Student {
+  enrollment_id: number | null;
+  enrollment_status: EnrollmentStatus | null;
+  class_id: number | null;
+  class_name: string | null;
+  level_name: string | null;
+  academic_year_id: number | null;
+  academic_year_name: string | null;
+  enrollments_count: number;
+  parents_count: number;
 }
 
 export interface Parent {
   id: number;
   full_name: string;
+  first_name: string | null;
+  last_name: string | null;
   phone_raw: string;
   phone_normalized: string;
   email: string | null;
+  address: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface CreateParentInput {
-  full_name: string;
+  full_name?: string;
+  first_name?: string | null;
+  last_name?: string | null;
   phone: string;
   email?: string | null;
+  address?: string | null;
   notes?: string | null;
+}
+
+export interface UpdateParentInput {
+  full_name?: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}
+
+export interface ParentListItem extends Parent {
+  students_count: number;
+  justifications_count: number;
+  messages_count: number;
+  student_names: string | null;
+}
+
+export interface UpdateStudentParentLinkInput {
+  relationship: ParentRelationship;
+  is_primary_contact: boolean;
+  receives_notifications: boolean;
 }
 
 export type ParentRelationship = 'father' | 'mother' | 'guardian';
@@ -225,6 +287,22 @@ export interface CreateEnrollmentInput {
   academic_year_id: number;
   enrolled_at: string;
   status?: EnrollmentStatus;
+}
+
+export interface TransferStudentInput {
+  student_id: number;
+  from_enrollment_id: number;
+  to_class_id: number;
+  academic_year_id: number;
+  transferred_at: string;
+}
+
+export interface EnrollmentDetail extends Enrollment {
+  class_name: string;
+  level_name: string;
+  academic_year_name: string;
+  academic_year_status: AcademicYearStatus;
+  attendance_records_count: number;
 }
 
 export interface AttendanceStatus {

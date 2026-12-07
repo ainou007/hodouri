@@ -14,8 +14,8 @@
 | `academic_years` | Academic years (`start_date < end_date`, `status` in `planned`/`active`/`archived`). Partial unique index `idx_academic_years_single_current` enforces at most one `is_current = 1`. |
 | `levels` | Educational stages/levels (`name` UNIQUE, optional `code` UNIQUE). |
 | `classes` | Year-scoped classes (`academic_year_id` FK `ON DELETE RESTRICT`, `level_id` NOT NULL FK `ON DELETE RESTRICT` via migration `003`, `UNIQUE(academic_year_id, level_id, name)`, `UNIQUE(id, academic_year_id)`). |
-| `students` | Student profiles (`student_code` UNIQUE, `is_active` 0/1). |
-| `parents` | Parent/guardian profiles (`phone_normalized` UNIQUE). |
+| `students` | Student profiles (`student_code` UNIQUE, `photo_uri` via migration `004`, `is_active` 0/1). |
+| `parents` | Parent/guardian profiles (`phone_normalized` UNIQUE, `first_name`, `last_name`, `address` via migration `005`). |
 | `student_parents` | M:N student–parent links (`relationship` in `father`/`mother`/`guardian`, `UNIQUE(student_id, parent_id)`). Partial unique index `idx_student_parents_single_primary` enforces at most one `is_primary_contact = 1` per student. |
 | `enrollments` | Historical-preserving student enrollments (`FOREIGN KEY (class_id, academic_year_id) REFERENCES classes(id, academic_year_id) ON DELETE RESTRICT`, `UNIQUE(student_id, class_id, academic_year_id)`). |
 | `attendance_statuses` | Configurable statuses; seeded idempotently with `present`, `absent`, `late`, `excused`. |

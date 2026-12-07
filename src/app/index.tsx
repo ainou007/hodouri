@@ -224,7 +224,11 @@ export default function HomeScreen() {
                   ? ('/academic-years' as const)
                   : item.id === 'classes'
                     ? ('/classes' as const)
-                    : null;
+                    : item.id === 'students'
+                      ? ('/students' as const)
+                      : item.id === 'parents'
+                        ? ('/parents' as const)
+                        : null;
               const visual = getModuleVisual(item.id, isDark);
               const isAvailable = Boolean(route);
 

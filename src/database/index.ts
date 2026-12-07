@@ -8,6 +8,8 @@ export {
 export { migration001InitialSchema } from './migrations/001_initial_schema';
 export { migration002SchoolProfileLogoAndInfo } from './migrations/002_school_profile_logo_and_info';
 export { migration003EnforceClassLevelAndUniqueness } from './migrations/003_enforce_class_level_and_uniqueness';
+export { migration004StudentPhoto } from './migrations/004_student_photo';
+export { migration005ParentNameAndAddress } from './migrations/005_parent_name_and_address';
 export { DEFAULT_MIGRATIONS, runMigrations } from './migrations/runner';
 export type { Migration } from './migrations/types';
 export { createAcademicYearRepository } from './repositories/academic-year.repository';

@@ -87,6 +87,8 @@ describe('SQLite database foundation', () => {
       { version: 1, name: '001_initial_schema' },
       { version: 2, name: '002_school_profile_logo_and_info' },
       { version: 3, name: '003_enforce_class_level_and_uniqueness' },
+      { version: 4, name: '004_student_photo' },
+      { version: 5, name: '005_parent_name_and_address' },
     ]);
 
     const years = createAcademicYearRepository(db);
@@ -97,17 +99,17 @@ describe('SQLite database foundation', () => {
       is_current: true,
     });
 
-    const v4Migration: Migration = {
-      version: 4,
-      name: '004_add_test_note_column',
+    const v6Migration: Migration = {
+      version: 6,
+      name: '006_add_test_note_column',
       async up(txDb) {
         await txDb.execAsync('ALTER TABLE levels ADD COLUMN description TEXT;');
       },
     };
 
-    const versionsV4 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v4Migration]);
-    assert.equal(versionsV4.length, 4);
-    assert.equal(versionsV4[3]?.version, 4);
+    const versionsV6 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v6Migration]);
+    assert.equal(versionsV6.length, 6);
+    assert.equal(versionsV6[5]?.version, 6);
 
     const preservedYear = await years.getCurrent();
     assert.equal(preservedYear?.name, '2026-2027');
@@ -213,6 +215,15 @@ describe('SQLite database foundation', () => {
           full_name: 'Karim Duplicate',
           phone: '00212 (612) 345 678',
         }),
+      /déjà enregistré/
+    );
+
+    await assert.rejects(
+      () =>
+        db.runAsync(
+          `INSERT INTO parents (full_name, phone_raw, phone_normalized, created_at, updated_at)
+           VALUES ('Raw Dup', '00212612345678', '+212612345678', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');`
+        ),
       /UNIQUE constraint failed/
     );
   });
@@ -542,6 +553,222 @@ describe('SQLite database foundation', () => {
     );
     assert.equal((await classes.listSummariesByAcademicYear(y1.id)).length, 1);
     assert.equal((await classes.listSummariesByAcademicYear(y2.id)).length, 0);
+  });
+
+  it('supports student CRUD, search/filters, class transfer, archival, and safe delete', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const studentsRepo = createStudentParentRepository(db);
+    const enrollmentsRepo = createEnrollmentRepository(db);
+    const attendanceRepo = createAttendanceRepository(db);
+
+    const year = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+      is_current: true,
+    });
+    const level = await classes.createLevel({ name: 'Collège', code: 'COL', sort_order: 1 });
+    const classA = await classes.createClass({
+      academic_year_id: year.id,
+      level_id: level.id,
+      name: '1AC-A',
+    });
+    const classB = await classes.createClass({
+      academic_year_id: year.id,
+      level_id: level.id,
+      name: '1AC-B',
+    });
+
+    const st = await studentsRepo.createStudentWithEnrollment(
+      {
+        first_name: 'Kenza',
+        last_name: 'Chraibi',
+        student_code: 'ELV-101',
+        date_of_birth: '2013-04-10',
+        gender: 'female',
+        photo_uri: 'file:///local/kenza.jpg',
+        notes: 'RAS',
+      },
+      {
+        academic_year_id: year.id,
+        class_id: classA.id,
+        enrolled_at: '2026-09-01',
+      }
+    );
+
+    assert.equal(st.photo_uri, 'file:///local/kenza.jpg');
+
+    // Record attendance in classA before transfer
+    const sess = await attendanceRepo.createSession({
+      class_id: classA.id,
+      session_date: '2026-09-15',
+      mode: 'daily',
+    });
+    const present = (await attendanceRepo.listStatuses()).find((s) => s.code === 'present');
+    assert.ok(present);
+    if (!present) {
+      throw new Error('Expected present status');
+    }
+    const initialEnrollments = await enrollmentsRepo.listDetailsByStudent(st.id);
+    assert.equal(initialEnrollments.length, 1);
+    const enrA = initialEnrollments[0];
+    assert.ok(enrA);
+    if (!enrA) {
+      throw new Error('Expected initial enrollment');
+    }
+
+    await attendanceRepo.createRecord({
+      attendance_session_id: sess.id,
+      enrollment_id: enrA.id,
+      status_id: present.id,
+    });
+
+    // Update student identity without altering enrollment history
+    const updated = await studentsRepo.updateStudent(st.id, {
+      first_name: 'Kenza',
+      last_name: 'Chraibi-Alami',
+      student_code: 'ELV-101',
+      photo_uri: 'file:///local/kenza-v2.jpg',
+    });
+    assert.equal(updated.last_name, 'Chraibi-Alami');
+
+    // Transfer student to classB; old enrollment stays transferred with attendance intact
+    await enrollmentsRepo.transferStudent({
+      student_id: st.id,
+      from_enrollment_id: enrA.id,
+      to_class_id: classB.id,
+      academic_year_id: year.id,
+      transferred_at: '2026-10-01',
+    });
+
+    const history = await enrollmentsRepo.listDetailsByStudent(st.id);
+    assert.equal(history.length, 2);
+    const activeEnr = history.find((e) => e.status === 'active');
+    const transferredEnr = history.find((e) => e.status === 'transferred');
+    assert.equal(activeEnr?.class_id, classB.id);
+    assert.equal(transferredEnr?.class_id, classA.id);
+    assert.equal(transferredEnr?.left_at, '2026-10-01');
+    assert.equal(transferredEnr?.attendance_records_count, 1);
+
+    // Search & filter
+    const foundByCode = await studentsRepo.listStudents({ search: 'ELV-101' });
+    assert.equal(foundByCode.length, 1);
+    assert.equal(foundByCode[0]?.class_id, classB.id);
+
+    const foundInClassA = await studentsRepo.listStudents({
+      academicYearId: year.id,
+      classId: classA.id,
+    });
+    assert.equal(foundInClassA.length, 0);
+
+    // Archive hides student by default; includeArchived reveals
+    await studentsRepo.setStudentActiveStatus(st.id, false);
+    assert.equal((await studentsRepo.listStudents()).length, 0);
+    assert.equal((await studentsRepo.listStudents({ includeArchived: true })).length, 1);
+
+    // Cannot delete student with enrollment history; unused student can be deleted
+    await assert.rejects(() => studentsRepo.deleteStudentIfUnused(st.id), /historique/);
+    const unused = await studentsRepo.createStudent({ first_name: 'Temp', last_name: 'Test' });
+    await studentsRepo.deleteStudentIfUnused(unused.id);
+    assert.equal(await studentsRepo.getStudentById(unused.id), null);
+  });
+
+  it('supports parent CRUD, phone uniqueness on update, M:N siblings, unlink, and safe delete', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const repo = createStudentParentRepository(db);
+    const s1 = await repo.createStudent({ first_name: 'Yassine', last_name: 'Kabbaj' });
+    const s2 = await repo.createStudent({ first_name: 'Salma', last_name: 'Kabbaj' });
+
+    const p1 = await repo.createParent({
+      first_name: 'Rachid',
+      last_name: 'Kabbaj',
+      phone: '+212 6 11-22-33-44',
+      email: 'rachid@kabbaj.ma',
+      address: '10 Rue Atlas',
+    });
+    const p2 = await repo.createParent({
+      first_name: 'Latifa',
+      last_name: 'Kabbaj',
+      phone: '0655667788',
+    });
+
+    // Duplicate phone on create or update is rejected
+    await assert.rejects(
+      () =>
+        repo.createParent({
+          first_name: 'Dup',
+          last_name: 'Test',
+          phone: '00212 611223344',
+        }),
+      /déjà enregistré/
+    );
+    await assert.rejects(
+      () =>
+        repo.updateParent(p2.id, {
+          first_name: 'Latifa',
+          last_name: 'Kabbaj',
+          phone: '+212611223344',
+        }),
+      /déjà utilisé/
+    );
+
+    // Sibling association: p1 linked to both s1 and s2
+    await repo.linkStudentParent({
+      student_id: s1.id,
+      parent_id: p1.id,
+      relationship: 'father',
+      is_primary_contact: true,
+    });
+    await repo.linkStudentParent({
+      student_id: s2.id,
+      parent_id: p1.id,
+      relationship: 'father',
+      is_primary_contact: false,
+    });
+    await repo.linkStudentParent({
+      student_id: s1.id,
+      parent_id: p2.id,
+      relationship: 'mother',
+      is_primary_contact: false,
+    });
+
+    // Update p1 coordinates without losing student links
+    const updatedP1 = await repo.updateParent(p1.id, {
+      first_name: 'Rachid',
+      last_name: 'Kabbaj',
+      phone: '+212 6 11 22 33 99',
+      address: '20 Rue Atlas',
+    });
+    assert.equal(updatedP1.phone_normalized, '+212611223399');
+    assert.equal((await repo.listStudentsForParent(p1.id)).length, 2);
+
+    // Search by normalized phone digits
+    const byPhone = await repo.listParents('611223399');
+    assert.equal(byPhone.length, 1);
+    assert.equal(byPhone[0]?.students_count, 2);
+
+    // Switch primary contact via updateStudentParentLink
+    await repo.updateStudentParentLink(s1.id, p2.id, {
+      relationship: 'mother',
+      is_primary_contact: true,
+      receives_notifications: true,
+    });
+    const s1Parents = await repo.listParentsForStudent(s1.id);
+    assert.equal(s1Parents.filter((p) => p.is_primary_contact === 1).length, 1);
+    assert.equal(s1Parents.find((p) => p.id === p2.id)?.is_primary_contact, 1);
+
+    // Cannot delete parent while linked; unlinking removes only the link
+    await assert.rejects(() => repo.deleteParentIfUnused(p2.id), /associé/);
+    await repo.unlinkStudentParent(s1.id, p2.id);
+    assert.ok(await repo.getStudentById(s1.id));
+    await repo.deleteParentIfUnused(p2.id);
+    assert.equal(await repo.getParentById(p2.id), null);
   });
 
   it('supports multiple attendance modes and prevents duplicate attendance records', async () => {
