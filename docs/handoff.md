@@ -1,55 +1,61 @@
 # Development Handoff
 
 ## Session Summary & Branch
-- **Branch:** `feat/sqlite-database` (branched from `feat/agent-instructions-and-skills`; all prior uncommitted changes preserved)
-- **Goal:** Design and implement the offline-first local SQLite database foundation using Expo SQLite, versioned migrations, idempotent seeders, typed repositories, tests, and documentation.
+- **Branch:** `feat/sqlite-database` (preserving all prior uncommitted changes; nothing committed)
+- **Goal:** Implement Feature #2 (Stakeholders & Users / Single-Operator App Shell) per `Requirments.md` Section 2 and `AGENT.md`.
 
 ## Completed Work
-- Installed `expo-sqlite@~58.0.18` (SDK 58 compatible) and `@types/node` (devDependency for Node 24 test runner) using `pnpm`.
-- Implemented the 17-table v1 SQLite schema (`src/database/schema/v1.ts`) with strict foreign keys, `CHECK` constraints, composite FK `(class_id, academic_year_id)` on `enrollments`, and partial unique indexes for single current `academic_years` and single primary contact in `student_parents`.
-- Implemented `DatabaseAdapter` + `createExpoSQLiteAdapter` + `initializeDatabase`/`getDatabase`/`closeDatabase` (`src/database/client.ts`).
-- Implemented transactional migration runner (`src/database/migrations/runner.ts`) and `001_initial_schema` (`src/database/migrations/001_initial_schema.ts`).
-- Implemented idempotent `seedDefaultData` (`src/database/seed/default-data.ts`) for `present`, `absent`, `late`, `excused`.
-- Implemented typed, parameterized-SQL-only repositories across `src/database/repositories/`.
-- Added 10 real-SQLite integration tests (`src/database/__tests__/database.test.ts`) using Node 24's `node:sqlite` (`src/database/__tests__/node-sqlite-adapter.ts`) and wired `pnpm verify` (`lint && typecheck && test`).
-- Documented the schema, migrations, and testing in `docs/database.md` and ran a read-only `security-audit` review.
+- Added React Native Reusables `badge` (`src/components/ui/badge.tsx`) and `separator` (`src/components/ui/separator.tsx`) primitives.
+- Defined stakeholder boundaries and operator module metadata in `src/constants/stakeholders.ts` and `src/types/index.ts` (single-operator `absence_manager`, external `app_administrator`, non-account `parent`).
+- Implemented `useWorkspaceDatabase()` hook (`src/hooks/use-database.ts`) to initialize Expo SQLite on mount and load `school_profile`, current `academic_years`, and `app_activation` state with loading/error/retry handling.
+- Implemented sanitized WhatsApp Click-to-Chat helper (`src/lib/whatsapp.ts`) for manual administrator support/renewal contact.
+- Built the single-operator Home Workspace (`src/app/index.tsx`), reusable `OperatorHeader` (`src/components/operator-header.tsx`), and Stakeholders & Support screen (`src/app/settings.tsx`) with light/dark mode and safe-area support.
 
 ## Files Created or Modified
 - **Created:**
-  - `src/database/types/index.ts`, `src/database/utils/phone.ts`, `src/database/schema/v1.ts`
-  - `src/database/migrations/{types.ts,001_initial_schema.ts,runner.ts}`
-  - `src/database/seed/default-data.ts`, `src/database/client.ts`, `src/database/index.ts`
-  - `src/database/repositories/{school-profile,academic-year,class,student-parent,enrollment,attendance,communication-and-system}.repository.ts`
-  - `src/database/__tests__/{node-sqlite-adapter.ts,database.test.ts}`
-  - `tsconfig.test.json`, `docs/database.md`
+  - `src/components/ui/badge.tsx`, `src/components/ui/separator.tsx`
+  - `src/components/operator-header.tsx`
+  - `src/constants/stakeholders.ts`
+  - `src/hooks/use-database.ts`
+  - `src/lib/whatsapp.ts`
+  - `src/app/settings.tsx`
 - **Modified:**
-  - `package.json`, `pnpm-lock.yaml`, `app.json` (added `expo-sqlite` plugin), `tsconfig.json` (excluded test/dist), `.gitignore` (added `.test-dist/`), `docs/handoff.md`
+  - `src/types/index.ts`
+  - `src/app/index.tsx`
+  - `docs/handoff.md`
 
 ## Important Implementation Decisions
-- Used a minimal `DatabaseAdapter` interface matching `expo-sqlite@58` `SQLiteDatabase` so production uses `expo-sqlite` and Node 24 tests run against real SQLite 3.x via `node:sqlite` without native test dependencies.
-- Normalized parent phone numbers (`normalizePhoneNumber`) before enforcing `UNIQUE(phone_normalized)`.
-- Used `UNIQUE(student_id, class_id, academic_year_id)` on `enrollments` so historical enrollments and intra-year transfers are preserved.
+- Kept direct entry to the Absence Manager workspace (no login screen, no teacher/parent accounts).
+- Used French UI copy aligned with `Requirments.md` (`Langue de référence : Français`).
+- Kept `ADMIN_SUPPORT_WHATSAPP_PHONE` empty by default in `src/constants/stakeholders.ts` so no personal phone number is hardcoded; clicking the WhatsApp support button surfaces a clear inline message when unconfigured.
 
 ## Database Changes or Migrations
-- Added `001_initial_schema` (version `1`) creating all 17 tables: `schema_versions`, `school_profile`, `academic_years`, `levels`, `classes`, `students`, `parents`, `student_parents`, `enrollments`, `attendance_statuses`, `attendance_sessions`, `attendance_records`, `justifications`, `message_logs`, `app_settings`, `audit_logs`, `app_activation`.
+- None (uses existing v1 schema: `school_profile`, `academic_years`, `app_activation`).
 
 ## Automated Checks Executed & Results
 - `pnpm verify`: **Passed (exit 0)**
   - `pnpm run lint` (`expo lint`): 0 errors, 0 warnings
   - `pnpm run typecheck` (`tsc --noEmit && tsc -p tsconfig.test.json --noEmit`): 0 errors
-  - `pnpm run test` (`tsc -p tsconfig.test.json && node --test .test-dist/database/__tests__/database.test.js`): **10/10 tests passed**
+  - `pnpm run test`: **10/10** SQLite integration tests passed
+- `pnpm exec expo export --platform android --output-dir /tmp/hodouri-export-android`: **Passed (exit 0)** (4,025 modules bundled into Hermes bytecode; temp dir removed)
+- `pnpm exec expo export --platform web --output-dir /tmp/hodouri-export-check`: Failed on web because `expo-sqlite` web worker requires `.wasm` asset resolution in Metro (mobile Android/iOS builds do not use `wa-sqlite.wasm`).
 
 ## Manual Testing Checklist
-1. **On-Device Expo SQLite Initialization**
+1. **Direct Single-Operator Launch & SQLite Init**
    - **Preconditions:** Android/iOS simulator or device running `pnpm run android` or `pnpm run ios` on branch `feat/sqlite-database`.
-   - **Steps:** Call `getDatabase()` on app startup (when wired into a screen/effect) and inspect `schema_versions` and `attendance_statuses`.
-   - **Expected Result:** `hodouri.db` opens without error, `schema_versions` has version `1`, and `attendance_statuses` contains 4 seeded rows.
-   - **Edge Cases:** Restart the app twice to confirm migrations and seeding are idempotent and do not duplicate rows.
+   - **Steps:** Launch the app.
+   - **Expected Result:** Opens directly to the `Hodouri` Absence Manager workspace without a login screen; shows `Établissement non configuré`, `Aucune année courante`, and `Base locale prête`.
+   - **Edge Cases:** Toggle light/dark mode in the header and verify readable contrast and safe-area padding on notched devices.
+2. **Stakeholders & Support Screen**
+   - **Steps:** Tap the Settings icon (or `Rôles & Support`) -> inspect the 3 stakeholder cards -> tap `Contacter l’administrateur (WhatsApp)`.
+   - **Expected Result:** Displays `Responsable des absences`, `Administrateur de l’application`, and `Parents et tuteurs légaux`. With `ADMIN_SUPPORT_WHATSAPP_PHONE` empty, displays an inline notice instead of crashing.
+   - **Edge Cases:** Configure a valid phone number in `ADMIN_SUPPORT_WHATSAPP_PHONE` and verify `wa.me` opens with prefilled text (manual send only).
 
 ## Pending Tasks & Known Issues / Limitations
-- UI screens, Ed25519 activation verification, WhatsApp Click-to-Chat URL builder, and backup/restore export/import are not yet implemented.
-- On-device `expo-sqlite` runtime behavior has not yet been executed on iOS/Android (only Node 24 `node:sqlite` tests were run).
+- Operational modules on Home (`Présences & Absences`, `Élèves`, `Parents`, `Niveaux & Classes`, `Années scolaires`, `Justificatifs`, `Statistiques & Rapports`, `Sauvegardes locales`) are intentionally marked `À venir` until their respective features are implemented.
+- Web export requires adding `wasm` to Metro `assetExts` if web preview of `expo-sqlite` is needed later.
 
 ---
 ### Prior Session History
+- `feat/sqlite-database`: Implemented 17-table Expo SQLite foundation, `001_initial_schema`, idempotent seeders, typed repositories, 10 SQLite tests, and `docs/database.md`.
 - `feat/agent-instructions-and-skills`: Initialized `AGENT.md`, `.agents/skills/{feature-handoff,security-audit}/SKILL.md`, and `docs/handoff.md`.
