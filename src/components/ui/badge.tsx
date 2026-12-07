@@ -23,8 +23,20 @@ const badgeVariants = cva(
           Platform.select({ web: '[a&]:hover:bg-secondary/90' })
         ),
         destructive: cn(
-          'bg-destructive border-transparent',
-          Platform.select({ web: '[a&]:hover:bg-destructive/90' })
+          'border-destructive/25 bg-destructive/12',
+          Platform.select({ web: '[a&]:hover:bg-destructive/20' })
+        ),
+        success: cn(
+          'border-success/25 bg-success/12',
+          Platform.select({ web: '[a&]:hover:bg-success/20' })
+        ),
+        warning: cn(
+          'border-warning/30 bg-warning/15',
+          Platform.select({ web: '[a&]:hover:bg-warning/20' })
+        ),
+        info: cn(
+          'border-info/25 bg-info/12',
+          Platform.select({ web: '[a&]:hover:bg-info/20' })
         ),
         outline: Platform.select({ web: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground' }),
       },
@@ -40,7 +52,10 @@ const badgeTextVariants = cva('text-xs font-medium', {
     variant: {
       default: 'text-primary-foreground',
       secondary: 'text-secondary-foreground',
-      destructive: 'text-white',
+      destructive: 'text-destructive',
+      success: 'text-success',
+      warning: 'text-warning',
+      info: 'text-info',
       outline: 'text-foreground',
     },
   },

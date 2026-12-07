@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OperatorHeader } from '@/components/operator-header';
+import { StatusBanner } from '@/components/status-banner';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -34,6 +35,7 @@ import {
   toUpsertSchoolProfileInput,
   validateSchoolProfileForm,
 } from '@/lib/validation/school-profile';
+import { ICON_COLORS } from '@/theme';
 
 const EMPTY_FORM: SchoolProfileFormValues = {
   name: '',
@@ -83,7 +85,8 @@ async function fetchSchoolProfileSnapshot(): Promise<{
 
 export default function SchoolProfileScreen() {
   const { colorScheme } = useColorScheme();
-  const iconColor = colorScheme === 'dark' ? '#fafafa' : '#171717';
+  const isDark = colorScheme === 'dark';
+  const palette = isDark ? ICON_COLORS.dark : ICON_COLORS.light;
 
   const [form, setForm] = React.useState<SchoolProfileFormValues>(EMPTY_FORM);
   const [errors, setErrors] = React.useState<SchoolProfileValidationErrors>({});
@@ -211,27 +214,22 @@ export default function SchoolProfileScreen() {
           {isLoading ? (
             <Card>
               <CardContent className="flex-row items-center gap-3 py-6">
-                <ActivityIndicator size="small" />
+                <ActivityIndicator size="small" color={palette.primary} />
                 <Text variant="muted">Chargement du profil…</Text>
               </CardContent>
             </Card>
           ) : loadError ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Erreur de chargement</CardTitle>
-                <CardDescription>{loadError}</CardDescription>
-              </CardHeader>
-              <CardFooter>
-                <Button
-                  variant="outline"
-                  onPress={() => {
-                    setIsLoading(true);
-                    void loadProfile();
-                  }}>
-                  <Text>Réessayer</Text>
-                </Button>
-              </CardFooter>
-            </Card>
+            <StatusBanner variant="error" message={loadError}>
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => {
+                  setIsLoading(true);
+                  void loadProfile();
+                }}>
+                <Text>Réessayer</Text>
+              </Button>
+            </StatusBanner>
           ) : (
             <Card>
               <CardHeader>
@@ -242,10 +240,10 @@ export default function SchoolProfileScreen() {
               </CardHeader>
 
               <CardContent className="gap-4">
-                <View className="gap-2">
+                <View className="gap-2.5 rounded-xl border border-border bg-muted/40 p-3.5">
                   <Label>Logo de l’établissement</Label>
                   <View className="flex-row items-center gap-4">
-                    <View className="h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
+                    <View className="h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-primary/20 bg-primary/10">
                       {form.logoUri ? (
                         <Image
                           source={{ uri: form.logoUri }}
@@ -253,7 +251,7 @@ export default function SchoolProfileScreen() {
                           contentFit="cover"
                         />
                       ) : (
-                        <Building2 size={24} color={iconColor} />
+                        <Building2 size={26} color={palette.primary} />
                       )}
                     </View>
                     <View className="flex-1 flex-row flex-wrap gap-2">
@@ -261,7 +259,7 @@ export default function SchoolProfileScreen() {
                         variant="outline"
                         size="sm"
                         onPress={() => void handlePickLogo()}>
-                        <ImagePlus size={16} color={iconColor} />
+                        <ImagePlus size={16} color={palette.primary} />
                         <Text>{form.logoUri ? 'Changer' : 'Choisir un logo'}</Text>
                       </Button>
                       {form.logoUri ? (
@@ -269,8 +267,8 @@ export default function SchoolProfileScreen() {
                           variant="ghost"
                           size="sm"
                           onPress={() => updateField('logoUri', null)}>
-                          <Trash2 size={16} color={iconColor} />
-                          <Text>Supprimer</Text>
+                          <Trash2 size={16} color={palette.destructive} />
+                          <Text className="text-destructive">Supprimer</Text>
                         </Button>
                       ) : null}
                     </View>
@@ -373,20 +371,10 @@ export default function SchoolProfileScreen() {
                 </View>
 
                 {feedback ? (
-                  <View
-                    className={
-                      feedback.type === 'success'
-                        ? 'rounded-lg bg-primary/10 p-3'
-                        : 'rounded-lg bg-destructive/10 p-3'
-                    }>
-                    <Text
-                      variant="small"
-                      className={
-                        feedback.type === 'success' ? 'text-primary' : 'text-destructive'
-                      }>
-                      {feedback.message}
-                    </Text>
-                  </View>
+                  <StatusBanner
+                    variant={feedback.type}
+                    message={feedback.message}
+                  />
                 ) : null}
               </CardContent>
 
@@ -395,7 +383,7 @@ export default function SchoolProfileScreen() {
                   className="flex-1"
                   disabled={isSaving}
                   onPress={() => void handleSave()}>
-                  <Save size={16} color={colorScheme === 'dark' ? '#171717' : '#fafafa'} />
+                  <Save size={16} color={palette.onPrimary} />
                   <Text>{isSaving ? 'Enregistrement…' : 'Enregistrer le profil'}</Text>
                 </Button>
               </CardFooter>

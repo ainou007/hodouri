@@ -339,6 +339,92 @@ describe('SQLite database foundation', () => {
     assert.equal(history.length, 2);
   });
 
+  it('manages academic year update, archive, safe delete, and preserves historical attendance on switch', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const students = createStudentParentRepository(db);
+    const enrollments = createEnrollmentRepository(db);
+    const attendance = createAttendanceRepository(db);
+
+    const y1 = await years.create({
+      name: '2025-2026',
+      start_date: '2025-09-01',
+      end_date: '2026-06-30',
+      is_current: true,
+    });
+
+    // No classes or enrollments are auto-created
+    assert.equal((await classes.listByAcademicYear(y1.id)).length, 0);
+
+    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1A' });
+    const s1 = await students.createStudent({ first_name: 'Lina', last_name: 'Amrani' });
+    const e1 = await enrollments.create({
+      student_id: s1.id,
+      class_id: c1.id,
+      academic_year_id: y1.id,
+      enrolled_at: '2025-09-02',
+    });
+    const sess1 = await attendance.createSession({
+      class_id: c1.id,
+      session_date: '2025-10-01',
+      mode: 'daily',
+    });
+    const present = (await attendance.listStatuses()).find((s) => s.code === 'present');
+    assert.ok(present);
+    if (!present) {
+      throw new Error('Expected present status');
+    }
+    await attendance.createRecord({
+      attendance_session_id: sess1.id,
+      enrollment_id: e1.id,
+      status_id: present.id,
+    });
+
+    const y2 = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+    });
+
+    // Cannot archive current year or delete year with history
+    await assert.rejects(() => years.archive(y1.id), /courante/);
+    await assert.rejects(() => years.deleteIfEmpty(y1.id), /courante/);
+
+    // Switch current year to y2; y1 historical counts and records remain intact
+    await years.setCurrent(y2.id);
+    await years.archive(y1.id);
+
+    const summaries = await years.listAllWithCounts();
+    const y1Summary = summaries.find((y) => y.id === y1.id);
+    assert.equal(y1Summary?.status, 'archived');
+    assert.equal(y1Summary?.is_current, 0);
+    assert.equal(y1Summary?.classes_count, 1);
+    assert.equal(y1Summary?.enrollments_count, 1);
+    assert.equal(y1Summary?.attendance_records_count, 1);
+
+    await assert.rejects(() => years.deleteIfEmpty(y1.id), /historiques/);
+
+    // Empty planned year can be updated and deleted safely
+    const y3 = await years.create({
+      name: '2027-2028',
+      start_date: '2027-09-01',
+      end_date: '2028-06-30',
+    });
+    const updatedY3 = await years.update(y3.id, {
+      name: '2027-2028',
+      start_date: '2027-09-05',
+      end_date: '2028-07-05',
+      status: 'planned',
+    });
+    assert.equal(updatedY3.start_date, '2027-09-05');
+
+    await years.deleteIfEmpty(y3.id);
+    assert.equal(await years.getById(y3.id), null);
+  });
+
   it('supports multiple attendance modes and prevents duplicate attendance records', async () => {
     const db = await setupTestDb();
     openDbs.push(db);

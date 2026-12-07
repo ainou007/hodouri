@@ -50,7 +50,7 @@ export const OPERATOR_MODULES: readonly OperatorModuleItem[] = [
     id: 'academic_years',
     title: 'Années scolaires',
     description: 'Gestion de l’année courante et conservation de l’historique.',
-    statusLabel: 'À venir',
+    statusLabel: 'Disponible',
   },
   {
     id: 'justifications',

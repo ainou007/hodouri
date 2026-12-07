@@ -1,8 +1,10 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
+  Building2,
   Calendar,
   CheckSquare,
+  ChevronRight,
   Database,
   FileText,
   GraduationCap,
@@ -13,10 +15,11 @@ import {
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OperatorHeader } from '@/components/operator-header';
+import { StatusBanner } from '@/components/status-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,33 +33,60 @@ import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
 import { OPERATOR_MODULES } from '@/constants/stakeholders';
 import { useWorkspaceDatabase } from '@/hooks/use-database';
+import { ICON_COLORS } from '@/theme';
 import type { OperatorModuleId } from '@/types';
 
-function renderModuleIcon(id: OperatorModuleId, color: string) {
+function getModuleVisual(id: OperatorModuleId, isDark: boolean) {
+  const palette = isDark ? ICON_COLORS.dark : ICON_COLORS.light;
   switch (id) {
     case 'attendance':
-      return <CheckSquare size={18} color={color} />;
+      return {
+        icon: <CheckSquare size={18} color={palette.success} />,
+        container: 'bg-success/12 border-success/20',
+      };
     case 'students':
-      return <GraduationCap size={18} color={color} />;
+      return {
+        icon: <GraduationCap size={18} color={palette.primary} />,
+        container: 'bg-primary/12 border-primary/20',
+      };
     case 'parents':
-      return <Users size={18} color={color} />;
+      return {
+        icon: <Users size={18} color={palette.info} />,
+        container: 'bg-info/12 border-info/20',
+      };
     case 'classes':
-      return <Layers size={18} color={color} />;
+      return {
+        icon: <Layers size={18} color={palette.warning} />,
+        container: 'bg-warning/12 border-warning/20',
+      };
     case 'academic_years':
-      return <Calendar size={18} color={color} />;
+      return {
+        icon: <Calendar size={18} color={palette.primary} />,
+        container: 'bg-primary/12 border-primary/20',
+      };
     case 'justifications':
-      return <FileText size={18} color={color} />;
+      return {
+        icon: <FileText size={18} color={palette.warning} />,
+        container: 'bg-warning/12 border-warning/20',
+      };
     case 'reports':
-      return <ShieldCheck size={18} color={color} />;
+      return {
+        icon: <ShieldCheck size={18} color={palette.info} />,
+        container: 'bg-info/12 border-info/20',
+      };
     case 'backups':
-      return <HardDrive size={18} color={color} />;
+      return {
+        icon: <HardDrive size={18} color={palette.muted} />,
+        container: 'bg-muted border-border',
+      };
   }
 }
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colorScheme } = useColorScheme();
-  const iconColor = colorScheme === 'dark' ? '#fafafa' : '#171717';
+  const isDark = colorScheme === 'dark';
+  const palette = isDark ? ICON_COLORS.dark : ICON_COLORS.light;
   const workspace = useWorkspaceDatabase();
   const { refresh } = workspace;
 
@@ -77,34 +107,40 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}>
         <OperatorHeader
           title="Hodouri"
-          subtitle="Responsable des absences"
+          subtitle="Gestion des absences scolaires"
           showSettings
         />
 
-        <Card>
-          <CardHeader className="gap-2">
+        <Card className="border-primary/20">
+          <CardHeader className="gap-3">
             <View className="flex-row flex-wrap items-center gap-2">
-              <Badge variant="secondary">
+              <Badge variant="info">
                 <Text>Opérateur unique</Text>
               </Badge>
-              <Badge variant="outline">
+              <Badge variant="success">
                 <Text>Hors ligne · SQLite</Text>
               </Badge>
             </View>
-            <View className="flex-row items-center gap-3">
-              {logoUri ? (
-                <View className="h-12 w-12 overflow-hidden rounded-lg border border-border bg-muted">
+
+            <View className="flex-row items-center gap-3.5">
+              <View className="h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-primary/20 bg-primary/10">
+                {logoUri ? (
                   <Image
                     source={{ uri: logoUri }}
-                    style={{ width: 48, height: 48 }}
+                    style={{ width: 56, height: 56 }}
                     contentFit="cover"
                   />
-                </View>
-              ) : null}
+                ) : (
+                  <Building2 size={24} color={palette.primary} />
+                )}
+              </View>
               <View className="flex-1 gap-1">
-                <CardTitle>{schoolName}</CardTitle>
+                <CardTitle className="text-lg">{schoolName}</CardTitle>
                 <CardDescription>
-                  Année scolaire courante : {yearLabel}
+                  Année scolaire courante :{' '}
+                  <Text variant="small" className="font-semibold text-foreground">
+                    {yearLabel}
+                  </Text>
                 </CardDescription>
               </View>
             </View>
@@ -115,44 +151,55 @@ export default function HomeScreen() {
 
             {workspace.status === 'loading' ? (
               <View className="flex-row items-center gap-3 py-2">
-                <ActivityIndicator size="small" />
+                <ActivityIndicator size="small" color={palette.primary} />
                 <Text variant="muted">Initialisation de la base locale…</Text>
               </View>
             ) : null}
 
             {workspace.status === 'error' ? (
-              <View className="gap-3 rounded-lg bg-destructive/10 p-3">
-                <Text variant="small" className="text-destructive">
-                  {workspace.errorMessage ?? 'Erreur SQLite.'}
-                </Text>
+              <StatusBanner
+                variant="error"
+                message={workspace.errorMessage ?? 'Erreur SQLite.'}>
                 <Button variant="outline" size="sm" onPress={() => void workspace.refresh()}>
                   <Text>Réessayer</Text>
                 </Button>
-              </View>
+              </StatusBanner>
             ) : null}
 
             {workspace.status === 'ready' ? (
-              <View className="flex-row flex-wrap items-center justify-between gap-2">
-                <View className="flex-row items-center gap-2">
-                  <Database size={16} color={iconColor} />
-                  <Text variant="small">Base locale prête</Text>
-                </View>
-                <View className="flex-row items-center gap-2">
+              <View className="gap-3">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-row items-center gap-2">
+                    <Database size={15} color={palette.success} />
+                    <Text variant="small" className="font-medium text-success">
+                      Base locale prête
+                    </Text>
+                  </View>
                   <Button
-                    variant="default"
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => router.push('/settings')}>
+                    <Text className="text-primary">Rôles & Support</Text>
+                  </Button>
+                </View>
+
+                <View className="flex-row flex-wrap gap-2">
+                  <Button
+                    className="flex-1"
                     size="sm"
                     onPress={() => router.push('/school-profile')}>
                     <Text>
                       {workspace.schoolProfile
-                        ? 'Modifier l’établissement'
+                        ? 'Profil établissement'
                         : 'Configurer l’établissement'}
                     </Text>
                   </Button>
                   <Button
                     variant="secondary"
+                    className="flex-1"
                     size="sm"
-                    onPress={() => router.push('/settings')}>
-                    <Text>Rôles & Support</Text>
+                    onPress={() => router.push('/academic-years')}>
+                    <Text>Années scolaires</Text>
                   </Button>
                 </View>
               </View>
@@ -161,26 +208,61 @@ export default function HomeScreen() {
         </Card>
 
         <View className="gap-3">
-          <Text variant="h4">Espace du responsable des absences</Text>
+          <View className="flex-row items-center justify-between">
+            <Text variant="h4" className="font-bold">
+              Espace du responsable
+            </Text>
+            <Text variant="muted" className="text-xs">
+              {OPERATOR_MODULES.length} modules
+            </Text>
+          </View>
+
           <View className="gap-3">
-            {OPERATOR_MODULES.map((item) => (
-              <Card key={item.id}>
-                <CardHeader className="flex-row items-start justify-between gap-3">
-                  <View className="flex-1 flex-row items-start gap-3">
-                    <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-md bg-muted">
-                      {renderModuleIcon(item.id, iconColor)}
+            {OPERATOR_MODULES.map((item) => {
+              const route =
+                item.id === 'academic_years' ? ('/academic-years' as const) : null;
+              const visual = getModuleVisual(item.id, isDark);
+              const isAvailable = Boolean(route);
+
+              const card = (
+                <Card
+                  key={item.id}
+                  className={isAvailable ? 'border-primary/25' : 'opacity-90'}>
+                  <CardHeader className="flex-row items-center justify-between gap-3">
+                    <View className="flex-1 flex-row items-start gap-3">
+                      <View
+                        className={`mt-0.5 h-10 w-10 items-center justify-center rounded-xl border ${visual.container}`}>
+                        {visual.icon}
+                      </View>
+                      <View className="flex-1 gap-1">
+                        <CardTitle className="text-base">{item.title}</CardTitle>
+                        <CardDescription className="leading-5">
+                          {item.description}
+                        </CardDescription>
+                      </View>
                     </View>
-                    <View className="flex-1 gap-1">
-                      <CardTitle className="text-base">{item.title}</CardTitle>
-                      <CardDescription>{item.description}</CardDescription>
+                    <View className="flex-row items-center gap-1.5">
+                      <Badge variant={isAvailable ? 'success' : 'outline'}>
+                        <Text>{item.statusLabel}</Text>
+                      </Badge>
+                      {isAvailable ? (
+                        <ChevronRight size={16} color={palette.primary} />
+                      ) : null}
                     </View>
-                  </View>
-                  <Badge variant="outline">
-                    <Text>{item.statusLabel}</Text>
-                  </Badge>
-                </CardHeader>
-              </Card>
-            ))}
+                  </CardHeader>
+                </Card>
+              );
+
+              if (!route) {
+                return card;
+              }
+
+              return (
+                <Pressable key={item.id} onPress={() => router.push(route)}>
+                  {card}
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       </ScrollView>

@@ -68,6 +68,20 @@ export interface CreateAcademicYearInput {
   is_current?: boolean;
 }
 
+export interface UpdateAcademicYearInput {
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: AcademicYearStatus;
+}
+
+export interface AcademicYearSummary extends AcademicYear {
+  classes_count: number;
+  enrollments_count: number;
+  attendance_sessions_count: number;
+  attendance_records_count: number;
+}
+
 export interface Level {
   id: number;
   name: string;
