@@ -97,10 +97,20 @@ export interface CreateLevelInput {
   sort_order?: number;
 }
 
+export interface UpdateLevelInput {
+  name: string;
+  code?: string | null;
+  sort_order?: number;
+}
+
+export interface LevelWithCounts extends Level {
+  classes_count: number;
+}
+
 export interface SchoolClass {
   id: number;
   academic_year_id: number;
-  level_id: number | null;
+  level_id: number;
   name: string;
   section: string | null;
   capacity: number | null;
@@ -110,10 +120,25 @@ export interface SchoolClass {
 
 export interface CreateClassInput {
   academic_year_id: number;
-  level_id?: number | null;
+  level_id: number;
   name: string;
   section?: string | null;
   capacity?: number | null;
+}
+
+export interface UpdateClassInput {
+  level_id: number;
+  name: string;
+  section?: string | null;
+  capacity?: number | null;
+}
+
+export interface SchoolClassSummary extends SchoolClass {
+  level_name: string;
+  level_code: string | null;
+  academic_year_name: string;
+  enrollments_count: number;
+  attendance_sessions_count: number;
 }
 
 export type StudentGender = 'male' | 'female' | 'other';

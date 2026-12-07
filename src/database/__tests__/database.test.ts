@@ -86,6 +86,7 @@ describe('SQLite database foundation', () => {
     assert.deepEqual(versionsInitial, [
       { version: 1, name: '001_initial_schema' },
       { version: 2, name: '002_school_profile_logo_and_info' },
+      { version: 3, name: '003_enforce_class_level_and_uniqueness' },
     ]);
 
     const years = createAcademicYearRepository(db);
@@ -96,17 +97,17 @@ describe('SQLite database foundation', () => {
       is_current: true,
     });
 
-    const v3Migration: Migration = {
-      version: 3,
-      name: '003_add_test_note_column',
+    const v4Migration: Migration = {
+      version: 4,
+      name: '004_add_test_note_column',
       async up(txDb) {
         await txDb.execAsync('ALTER TABLE levels ADD COLUMN description TEXT;');
       },
     };
 
-    const versionsV3 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v3Migration]);
-    assert.equal(versionsV3.length, 3);
-    assert.equal(versionsV3[2]?.version, 3);
+    const versionsV4 = await runMigrations(db, [...DEFAULT_MIGRATIONS, v4Migration]);
+    assert.equal(versionsV4.length, 4);
+    assert.equal(versionsV4[3]?.version, 4);
 
     const preservedYear = await years.getCurrent();
     assert.equal(preservedYear?.name, '2026-2027');
@@ -175,7 +176,12 @@ describe('SQLite database foundation', () => {
       end_date: '2027-06-30',
       is_current: true,
     });
-    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1A' });
+    const level = await classes.createLevel({ name: 'Primaire', code: 'PRI', sort_order: 1 });
+    const c1 = await classes.createClass({
+      academic_year_id: y1.id,
+      level_id: level.id,
+      name: 'Grade 1A',
+    });
     const s1 = await students.createStudent({ first_name: 'Amina', last_name: 'Bennani' });
 
     await assert.rejects(
@@ -308,16 +314,24 @@ describe('SQLite database foundation', () => {
       name: '2025-2026',
       start_date: '2025-09-01',
       end_date: '2026-06-30',
-      status: 'archived',
+      is_current: true,
     });
     const y2 = await years.create({
       name: '2026-2027',
       start_date: '2026-09-01',
       end_date: '2027-06-30',
-      is_current: true,
     });
-    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1' });
-    const c2 = await classes.createClass({ academic_year_id: y2.id, name: 'Grade 2' });
+    const level = await classes.createLevel({ name: 'Primaire', sort_order: 1 });
+    const c1 = await classes.createClass({
+      academic_year_id: y1.id,
+      level_id: level.id,
+      name: 'Grade 1',
+    });
+    const c2 = await classes.createClass({
+      academic_year_id: y2.id,
+      level_id: level.id,
+      name: 'Grade 2',
+    });
     const s1 = await students.createStudent({ first_name: 'Nora', last_name: 'Idrissi' });
 
     await enrollments.create({
@@ -327,6 +341,8 @@ describe('SQLite database foundation', () => {
       enrolled_at: '2025-09-01',
       status: 'completed',
     });
+    await years.setCurrent(y2.id);
+    await years.archive(y1.id);
     await enrollments.create({
       student_id: s1.id,
       class_id: c2.id,
@@ -359,7 +375,12 @@ describe('SQLite database foundation', () => {
     // No classes or enrollments are auto-created
     assert.equal((await classes.listByAcademicYear(y1.id)).length, 0);
 
-    const c1 = await classes.createClass({ academic_year_id: y1.id, name: 'Grade 1A' });
+    const level = await classes.createLevel({ name: 'Primaire', sort_order: 1 });
+    const c1 = await classes.createClass({
+      academic_year_id: y1.id,
+      level_id: level.id,
+      name: 'Grade 1A',
+    });
     const s1 = await students.createStudent({ first_name: 'Lina', last_name: 'Amrani' });
     const e1 = await enrollments.create({
       student_id: s1.id,
@@ -425,6 +446,104 @@ describe('SQLite database foundation', () => {
     assert.equal(await years.getById(y3.id), null);
   });
 
+  it('supports levels & classes CRUD, filtering, uniqueness, and historical preservation', async () => {
+    const db = await setupTestDb();
+    openDbs.push(db);
+
+    const years = createAcademicYearRepository(db);
+    const classes = createClassRepository(db);
+    const students = createStudentParentRepository(db);
+    const enrollments = createEnrollmentRepository(db);
+
+    const y1 = await years.create({
+      name: '2025-2026',
+      start_date: '2025-09-01',
+      end_date: '2026-06-30',
+      is_current: true,
+    });
+    const y2 = await years.create({
+      name: '2026-2027',
+      start_date: '2026-09-01',
+      end_date: '2027-06-30',
+    });
+
+    const l1 = await classes.createLevel({ name: 'Primaire', code: 'PRI', sort_order: 1 });
+    const l2 = await classes.createLevel({ name: 'Collège', code: 'COL', sort_order: 2 });
+    const lUnused = await classes.createLevel({ name: 'Lycée', code: 'LYC', sort_order: 3 });
+
+    const c1 = await classes.createClass({
+      academic_year_id: y1.id,
+      level_id: l1.id,
+      name: 'Groupe A',
+      section: 'Matin',
+      capacity: 30,
+    });
+
+    // Same name in different level (same year) is allowed
+    const c2 = await classes.createClass({
+      academic_year_id: y1.id,
+      level_id: l2.id,
+      name: 'Groupe A',
+    });
+
+    // Duplicate name in same (academic_year_id, level_id) is rejected
+    await assert.rejects(
+      () =>
+        classes.createClass({
+          academic_year_id: y1.id,
+          level_id: l1.id,
+          name: 'Groupe A',
+        }),
+      /UNIQUE constraint failed/
+    );
+
+    // Filter by level
+    const filtered = await classes.listSummariesByAcademicYear(y1.id, l1.id);
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0]?.id, c1.id);
+
+    // Level in use cannot be deleted; unused level can be deleted
+    await assert.rejects(() => classes.deleteLevelIfUnused(l1.id), /associé/);
+    await classes.deleteLevelIfUnused(lUnused.id);
+
+    // Enroll a student in c1, then rename c1 and verify enrollment link remains intact
+    const student = await students.createStudent({ first_name: 'Sami', last_name: 'Berrada' });
+    await enrollments.create({
+      student_id: student.id,
+      class_id: c1.id,
+      academic_year_id: y1.id,
+      enrolled_at: '2025-09-02',
+    });
+
+    const renamed = await classes.updateClass(c1.id, {
+      level_id: l1.id,
+      name: 'Groupe A1',
+      section: 'Matin',
+      capacity: 32,
+    });
+    assert.equal(renamed.name, 'Groupe A1');
+    assert.equal((await enrollments.listByClass(c1.id)).length, 1);
+
+    // Class with enrollment cannot be deleted; empty class c2 can be deleted
+    await assert.rejects(() => classes.deleteClassIfEmpty(c1.id), /inscriptions/);
+    await classes.deleteClassIfEmpty(c2.id);
+
+    // Archive y1 after switching current to y2; archived classes become read-only
+    await years.setCurrent(y2.id);
+    await years.archive(y1.id);
+
+    await assert.rejects(
+      () =>
+        classes.updateClass(c1.id, {
+          level_id: l1.id,
+          name: 'Should Fail',
+        }),
+      /archivée/
+    );
+    assert.equal((await classes.listSummariesByAcademicYear(y1.id)).length, 1);
+    assert.equal((await classes.listSummariesByAcademicYear(y2.id)).length, 0);
+  });
+
   it('supports multiple attendance modes and prevents duplicate attendance records', async () => {
     const db = await setupTestDb();
     openDbs.push(db);
@@ -441,7 +560,12 @@ describe('SQLite database foundation', () => {
       end_date: '2027-06-30',
       is_current: true,
     });
-    const cls = await classes.createClass({ academic_year_id: year.id, name: 'Grade 3A' });
+    const level = await classes.createLevel({ name: 'Primaire', sort_order: 1 });
+    const cls = await classes.createClass({
+      academic_year_id: year.id,
+      level_id: level.id,
+      name: 'Grade 3A',
+    });
     const student = await students.createStudent({ first_name: 'Omar', last_name: 'Fassi' });
     const enrollment = await enrollments.create({
       student_id: student.id,

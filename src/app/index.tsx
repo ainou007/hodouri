@@ -220,7 +220,11 @@ export default function HomeScreen() {
           <View className="gap-3">
             {OPERATOR_MODULES.map((item) => {
               const route =
-                item.id === 'academic_years' ? ('/academic-years' as const) : null;
+                item.id === 'academic_years'
+                  ? ('/academic-years' as const)
+                  : item.id === 'classes'
+                    ? ('/classes' as const)
+                    : null;
               const visual = getModuleVisual(item.id, isDark);
               const isAvailable = Boolean(route);
 

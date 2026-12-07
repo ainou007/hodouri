@@ -13,7 +13,7 @@
 | `school_profile` | Single-row (`id = 1` CHECK) local school metadata (`name`, `code`, `director_name`, `address`, `phone`, `email`, `logo_uri`, `additional_info`). |
 | `academic_years` | Academic years (`start_date < end_date`, `status` in `planned`/`active`/`archived`). Partial unique index `idx_academic_years_single_current` enforces at most one `is_current = 1`. |
 | `levels` | Educational stages/levels (`name` UNIQUE, optional `code` UNIQUE). |
-| `classes` | Year-scoped classes (`academic_year_id` FK `ON DELETE RESTRICT`, optional `level_id` FK `ON DELETE SET NULL`, `UNIQUE(academic_year_id, name)`, `UNIQUE(id, academic_year_id)`). |
+| `classes` | Year-scoped classes (`academic_year_id` FK `ON DELETE RESTRICT`, `level_id` NOT NULL FK `ON DELETE RESTRICT` via migration `003`, `UNIQUE(academic_year_id, level_id, name)`, `UNIQUE(id, academic_year_id)`). |
 | `students` | Student profiles (`student_code` UNIQUE, `is_active` 0/1). |
 | `parents` | Parent/guardian profiles (`phone_normalized` UNIQUE). |
 | `student_parents` | M:N student–parent links (`relationship` in `father`/`mother`/`guardian`, `UNIQUE(student_id, parent_id)`). Partial unique index `idx_student_parents_single_primary` enforces at most one `is_primary_contact = 1` per student. |

@@ -2,11 +2,13 @@ import type { DatabaseAdapter, SchemaVersion } from '../types';
 import { nowIsoString } from '../utils/phone';
 import { migration001InitialSchema } from './001_initial_schema';
 import { migration002SchoolProfileLogoAndInfo } from './002_school_profile_logo_and_info';
+import { migration003EnforceClassLevelAndUniqueness } from './003_enforce_class_level_and_uniqueness';
 import type { Migration } from './types';
 
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migration001InitialSchema,
   migration002SchoolProfileLogoAndInfo,
+  migration003EnforceClassLevelAndUniqueness,
 ];
 
 export async function runMigrations(

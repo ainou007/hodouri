@@ -56,7 +56,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-dist/database/__tests__/database.test.js .test-dist/lib/__tests__/school-profile-validation.test.js .test-dist/lib/__tests__/academic-year-validation.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/database/__tests__/database.test.js .test-dist/lib/__tests__/school-profile-validation.test.js .test-dist/lib/__tests__/academic-year-validation.test.js .test-dist/lib/__tests__/class-and-level-validation.test.js",
     "verify": "pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "private": true

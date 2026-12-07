@@ -44,7 +44,7 @@ export const OPERATOR_MODULES: readonly OperatorModuleItem[] = [
     id: 'classes',
     title: 'Niveaux & Classes',
     description: 'Organisation des niveaux et classes propres à chaque année scolaire.',
-    statusLabel: 'À venir',
+    statusLabel: 'Disponible',
   },
   {
     id: 'academic_years',
